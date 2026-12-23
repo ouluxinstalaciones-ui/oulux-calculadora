@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calculadora de caída de tensión</title>
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#17212b;background:#f3f5f7}
+*{box-sizing:border-box}body{margin:0;padding:18px}.wrap{max-width:560px;margin:0 auto}
+h1{font-size:1.45rem;margin:8px 0 5px}.sub{color:#5d6874;margin:0 0 18px;font-size:.92rem}
+.card{background:white;border:1px solid #dce2e8;border-radius:16px;padding:17px;margin:12px 0;box-shadow:0 2px 8px #17212b0a}
+label{display:block;font-size:.86rem;font-weight:650;margin:12px 0 5px}
+input,select{width:100%;padding:12px;border:1px solid #c8d0d9;border-radius:9px;font:inherit;background:white;color:inherit}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.segment{display:flex;gap:8px}.segment button{flex:1;padding:11px;border:1px solid #b9c5d0;background:#fff;border-radius:9px;font:inherit}.segment button.active{background:#173c5b;color:white;border-color:#173c5b}
+.results{background:#f0f4f7;border-radius:12px;padding:14px;margin-top:16px}
+.big{font-size:1.8rem;font-weight:750}.muted{color:#63707c;font-size:.85rem}
+.line{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #dce2e8}.line:last-child{border:0}
+.status{font-weight:700}.ok{color:#147344}.warn{color:#a45b00}.bad{color:#b42318}
+button.reset{margin-top:14px;padding:11px 14px;border:1px solid #bbc6d0;border-radius:9px;background:white;font:inherit;width:100%}
+footer{font-size:.78rem;color:#687582;line-height:1.45;margin:14px 2px}
+@media(max-width:390px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Calculadora de caída de tensión</h1>
+  <p class="sub">Funciona sin conexión a Internet. Introduce los datos de la línea.</p>
+  <section class="card">
+    <label>Tipo de instalación</label>
+    <div class="segment">
+      <button id="mono" class="active" type="button">Monofásica</button>
+      <button id="tri" type="button">Trifásica</button>
+    </div>
+    <div class="grid">
+      <div><label for="length">Longitud (m, solo ida)</label><input id="length" type="number" min="0" step="any" value="30"></div>
+      <div><label for="current">Intensidad (A)</label><input id="current" type="number" min="0" step="any" value="16"></div>
+      <div><label for="section">Sección (mm²)</label>
+        <select id="section">
+          <option>1.5</option><option selected>2.5</option><option>4</option><option>6</option><option>10</option><option>16</option><option>25</option><option>35</option><option>50</option><option>70</option><option>95</option><option>120</option><option>150</option><option>185</option><option>240</option>
+        </select>
+      </div>
+      <div><label for="material">Conductor</label><select id="material"><option value="0.0175">Cobre</option><option value="0.028">Aluminio</option></select></div>
+      <div><label for="voltage">Tensión (V)</label><input id="voltage" type="number" min="1" step="any" value="230"></div>
+      <div><label for="limit">Límite orientativo (%)</label><select id="limit"><option value="3" selected>3 %</option><option value="5">5 %</option></select></div>
+    </div>
+    <div class="results" aria-live="polite">
+      <div class="muted">Caída de tensión estimada</div>
+      <div class="big" id="drop">6,72 V</div>
+      <div class="line"><span>Porcentaje</span><strong id="percent">2,92 %</strong></div>
+      <div class="line"><span>Tensión al final</span><strong id="end">223,28 V</strong></div>
+      <div class="line"><span>Comparación con el límite</span><strong class="status ok" id="status">Dentro del límite</strong></div>
+    </div>
+    <button class="reset" id="reset" type="button">Restablecer valores</button>
+  </section>
+  <footer>
+    Cálculo simplificado: monofásica ΔV = 2·L·I·ρ/S; trifásica ΔV = √3·L·I·ρ/S.
+    Resistividad aproximada a 20 °C: cobre 0,0175 y aluminio 0,028 Ω·mm²/m.
+    No contempla reactancia ni factor de potencia. Para dimensionar una instalación real,
+    comprueba temperatura de servicio, método de instalación, intensidad admisible y límites
+    aplicables del REBT. La longitud introducida es la de un solo recorrido, no ida y vuelta.
+  </footer>
+</div>
+<script>
+(() => {
+ let phase='mono';
+ const $=id=>document.getElementById(id);
+ function setPhase(p){
+   phase=p;$('mono').classList.toggle('active',p==='mono');$('tri').classList.toggle('active',p==='tri');
+   $('voltage').value=p==='mono'?230:400;calc();
+ }
+ function num(id){return Number($(id).value)}
+ function fmt(n,d=2){return Number.isFinite(n)?n.toLocaleString('es-ES',{minimumFractionDigits:d,maximumFractionDigits:d}):'—'}
+ function calc(){
+   const L=num('length'),I=num('current'),S=num('section'),rho=num('material'),V=num('voltage'),lim=num('limit');
+   if([L,I,S,rho,V,lim].some(x=>!Number.isFinite(x))||L<0||I<0||S<=0||V<=0){
+     $('drop').textContent='—';$('percent').textContent='—';$('end').textContent='—';$('status').textContent='Revisa los datos';$('status').className='status warn';return;
+   }
+   const dv=(phase==='mono'?2:Math.sqrt(3))*L*I*rho/S;
+   const pct=dv/V*100;
+   $('drop').textContent=fmt(dv)+' V';$('percent').textContent=fmt(pct)+' %';$('end').textContent=fmt(V-dv)+' V';
+   const status=$('status');
+   if(pct<=lim){status.textContent='Dentro del límite seleccionado';status.className='status ok'}
+   else{status.textContent='Supera el límite seleccionado';status.className='status bad'}
+ }
+ ['length','current','section','material','voltage','limit'].forEach(id=>$(id).addEventListener('input',calc));
+ $('mono').addEventListener('click',()=>setPhase('mono'));$('tri').addEventListener('click',()=>setPhase('tri'));
+ $('reset').addEventListener('click',()=>{setPhase('mono');$('length').value=30;$('current').value=16;$('section').value='2.5';$('material').value='0.0175';$('limit').value='3';calc()});
+ calc();
+})();
+</script>
+</body>
+</html>
